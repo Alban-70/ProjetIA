@@ -18,9 +18,6 @@ from sklearn.metrics import (
 )
 
 
-# ============================================================
-# 1. CONFIGURATION DE GEMINI
-# ============================================================
 
 load_dotenv()
 
@@ -32,9 +29,6 @@ if not api_key:
 client = genai.Client(api_key=api_key)
 
 
-# ============================================================
-# 2. FONCTION D'ANALYSE D'UNE OFFRE AVEC GEMINI
-# ============================================================
 
 def analyser_offre(offre_emploi):
 
@@ -94,43 +88,32 @@ Voici l'offre à analyser :
         input=prompt
     )
 
-    # Récupérer la réponse de Gemini
     texte_reponse = response.output_text.strip()
 
-    # Enlever éventuellement les balises Markdown
     if texte_reponse.startswith("```"):
         texte_reponse = texte_reponse.replace("```json", "")
         texte_reponse = texte_reponse.replace("```", "")
         texte_reponse = texte_reponse.strip()
 
-    # Transformer le JSON en dictionnaire Python
     resultat = json.loads(texte_reponse)
 
     return resultat
 
 
-# ============================================================
-# 3. CHARGEMENT DES DONNEES
-# ============================================================
-
 df = pd.read_csv("data/data.csv")
 
-print("===== REPARTITION DES CLASSES =====")
-print(df["fraudulent"].value_counts(normalize=True))
+# print("===== REPARTITION DES CLASSES =====")
+# print(df["fraudulent"].value_counts(normalize=True))
 
-print("\n===== VALEURS MANQUANTES =====")
-print(df.isna().mean().sort_values(ascending=False))
+# print("\n===== VALEURS MANQUANTES =====")
+# print(df.isna().mean().sort_values(ascending=False))
 
-print("\n===== DOUBLONS =====")
-print(
-    "Doublons (hors job_id) :",
-    df.drop(columns="job_id", errors="ignore").duplicated().sum()
-)
+# print("\n===== DOUBLONS =====")
+# print(
+#     "Doublons (hors job_id) :",
+#     df.drop(columns="job_id", errors="ignore").duplicated().sum()
+# )
 
-
-# ============================================================
-# 4. NETTOYAGE DES DONNEES
-# ============================================================
 
 df = df.drop_duplicates(
     subset=[
@@ -141,12 +124,8 @@ df = df.drop_duplicates(
     ]
 )
 
-print("\nNombre d'offres après suppression des doublons :", len(df))
+# print("\nNombre d'offres après suppression des doublons :", len(df))
 
-
-# ============================================================
-# 5. CREATION DU TEXTE A ANALYSER
-# ============================================================
 
 text_cols = [
     "title",
@@ -159,10 +138,6 @@ text_cols = [
 df["texte"] = df[text_cols].fillna("").agg("\n".join, axis=1)
 
 
-# ============================================================
-# 6. SEPARATION DES DONNEES
-# ============================================================
-
 X = df["texte"]
 y = df["fraudulent"]
 
@@ -174,13 +149,9 @@ X_train, X_test, y_train, y_test = train_test_split(
     random_state=42
 )
 
-print("\nNombre d'offres pour l'entraînement :", len(X_train))
-print("Nombre d'offres pour les tests :", len(X_test))
+# print("\nNombre d'offres pour l'entraînement :", len(X_train))
+# print("Nombre d'offres pour les tests :", len(X_test))
 
-
-# ============================================================
-# 7. CHARGEMENT OU ENTRAINEMENT DU MODELE A
-# ============================================================
 
 MODEL_PATH = "model.pkl"
 
@@ -217,10 +188,6 @@ else:
     print("Modèle entraîné et sauvegardé dans", MODEL_PATH)
 
 
-# ============================================================
-# 8. EVALUATION DU MODELE A
-# ============================================================
-
 y_pred = model.predict(X_test)
 
 print("\n===== RESULTATS DU MODELE A =====")
@@ -241,25 +208,16 @@ print("\nMatrice de confusion :")
 print(confusion_matrix(y_test, y_pred))
 
 
-# ============================================================
-# 9. ANALYSE DES ERREURS
-# ============================================================
-
 print("\n===== ANALYSE DES ERREURS =====")
 
 predictions = pd.Series(y_pred, index=y_test.index)
 
-# Offres frauduleuses classées comme légitimes
 false_negatives = y_test.index[
     (y_test == 1) & (predictions == 0)
 ]
 
 print("Nombre de fraudes non détectées :", len(false_negatives))
 
-
-# ============================================================
-# 10. AFFICHAGE DES 5 PREMIERES FRAUDES NON DETECTEES
-# ============================================================
 
 print("\n===== EXAMEN DES 5 PREMIERES OFFRES =====")
 
@@ -289,14 +247,9 @@ for index in false_negatives[:5]:
     print("\n" + "=" * 70)
 
 
-# ============================================================
-# 11. SELECTION D'UNE OFFRE DU DATASET
-# ============================================================
 
 print("\n===== SELECTION D'UNE OFFRE POUR GEMINI =====")
 
-# On sélectionne une offre parmi les données de test
-# random_state=42 permet de retrouver la même offre à chaque fois
 
 index_offre = X_test.sample(
     n=1,
@@ -305,7 +258,6 @@ index_offre = X_test.sample(
 
 offre = df.loc[index_offre]
 
-# Construire le texte de l'offre à transmettre à Gemini
 offre_emploi = f"""
 Titre :
 {offre.get('title', '')}
@@ -330,9 +282,6 @@ print("\nTexte de l'offre sélectionnée :")
 print(offre_emploi)
 
 
-# ============================================================
-# 12. ANALYSE DE L'OFFRE AVEC GEMINI
-# ============================================================
 
 print("\n===== ANALYSE DE L'OFFRE PAR GEMINI =====")
 
@@ -342,9 +291,6 @@ print("\nRéponse complète de Gemini :")
 print(json.dumps(resultat, indent=4, ensure_ascii=False))
 
 
-# ============================================================
-# 13. AFFICHAGE DES CARACTERISTIQUES EXTRAITES
-# ============================================================
 
 print("\n===== CARACTERISTIQUES EXTRAITES =====")
 
@@ -364,9 +310,6 @@ print("Ton suspect :", resultat["suspicious_tone"])
 print("Phrases suspectes :", resultat["suspicious_phrases"])
 
 
-# ============================================================
-# 14. COMPARAISON AVEC LE LABEL REEL DU DATASET
-# ============================================================
 
 print("\n===== COMPARAISON AVEC LE DATASET =====")
 
