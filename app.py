@@ -1,6 +1,8 @@
 import os
+import time
 
 import joblib
+import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 from google import genai
@@ -9,6 +11,10 @@ from typing import Literal
 
 
 load_dotenv()
+
+
+class GeminiTemporarilyUnavailableError(RuntimeError):
+    pass
 
 
 class OffreExtraite(BaseModel):
@@ -46,9 +52,27 @@ class OffreExtraite(BaseModel):
     )
 
 
+COLONNES_NUMERIQUES = [
+    "salary_announced",
+    "salary_min",
+    "salary_max",
+    "company_description",
+    "requirements_specific",
+    "payment_requested",
+    "personal_info_requested",
+    "suspicious_tone",
+    "suspicious_phrase_count",
+]
+
+
 @st.cache_resource
 def charger_modele():
     return joblib.load("model.pkl")
+
+
+@st.cache_resource
+def charger_modele_structure():
+    return joblib.load("model_structured_experiment.pkl")
 
 
 def formater_offre(title, company_profile, description, requirements, benefits):
@@ -59,6 +83,27 @@ def formater_offre(title, company_profile, description, requirements, benefits):
         f"Exigences :\n{requirements}\n\n"
         f"Avantages :\n{benefits}"
     )
+
+
+def formater_texte_modele(title, company_profile, description, requirements, benefits):
+    return "\n".join(
+        [title, company_profile, description, requirements, benefits]
+    )
+
+
+def preparer_features_structurees(resultat):
+    features = resultat.model_dump()
+    features["suspicious_phrase_count"] = len(features.pop("suspicious_phrases"))
+    for colonne in [
+        "salary_announced",
+        "company_description",
+        "requirements_specific",
+        "payment_requested",
+        "personal_info_requested",
+        "suspicious_tone",
+    ]:
+        features[colonne] = int(features[colonne])
+    return pd.DataFrame([features])
 
 
 def analyser_offre(api_key, offre_emploi):
@@ -87,21 +132,36 @@ Voici l'offre à analyser :
 """
 
     client = genai.Client(api_key=api_key)
-    response = client.interactions.create(
-        model="gemini-3.5-flash-lite",
-        input=prompt,
-        response_format={
-            "type": "text",
-            "mime_type": "application/json",
-            "schema": OffreExtraite.model_json_schema(),
-        },
-    )
+    for tentative in range(4):
+        try:
+            response = client.interactions.create(
+                model="gemini-3.5-flash-lite",
+                input=prompt,
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": OffreExtraite.model_json_schema(),
+                },
+            )
+            break
+        except Exception as error:
+            if getattr(error, "status_code", None) not in {429, 503}:
+                raise
+            if tentative == 3:
+                raise GeminiTemporarilyUnavailableError(
+                    "Gemini est temporairement surchargé. Réessayez dans "
+                    "quelques instants."
+                ) from error
+            time.sleep(2 ** tentative)
+
     return OffreExtraite.model_validate_json(response.output_text)
 
 
 st.set_page_config(page_title="Détecteur d'offres frauduleuses", layout="wide")
 st.title("Détecteur d'offres frauduleuses")
-st.caption("Classification prédictive TF-IDF + extraction structurée Gemini")
+st.caption(
+    "Comparaison du modèle texte et du modèle hybride alimenté par Gemini"
+)
 
 title = st.text_input("Titre")
 company_profile = st.text_area("Description de l'entreprise", height=100)
@@ -122,25 +182,32 @@ if st.button("Analyser l'offre", type="primary"):
         )
 
         model = charger_modele()
-        prediction = int(model.predict([offre_emploi])[0])
+        texte_modele = formater_texte_modele(
+            title,
+            company_profile,
+            description,
+            requirements,
+            benefits,
+        )
+        prediction_texte = int(model.predict([texte_modele])[0])
 
-        col_classification, col_generation = st.columns(2)
+        col_texte, col_gemini, col_hybride = st.columns(3)
 
-        with col_classification:
-            st.subheader("Classification prédictive")
-            if prediction == 1:
+        with col_texte:
+            st.subheader("Modèle texte")
+            if prediction_texte == 1:
                 st.error("Offre prédite frauduleuse")
             else:
                 st.success("Offre prédite légitime")
 
             if hasattr(model, "predict_proba"):
-                probabilities = model.predict_proba([offre_emploi])[0]
+                probabilities = model.predict_proba([texte_modele])[0]
                 st.metric(
                     "Probabilité estimée de fraude",
                     f"{probabilities[1]:.1%}",
                 )
 
-        with col_generation:
+        with col_gemini:
             st.subheader("Extraction Gemini")
             api_key = os.getenv("GEMINI_API_KEY")
             if not api_key:
@@ -150,5 +217,52 @@ if st.button("Analyser l'offre", type="primary"):
                     try:
                         resultat = analyser_offre(api_key, offre_emploi)
                         st.json(resultat.model_dump())
-                    except Exception as error:
+                    except (
+                        GeminiTemporarilyUnavailableError,
+                        genai.errors.APIError,
+                        ValueError,
+                    ) as error:
                         st.error(f"Extraction Gemini impossible : {error}")
+                        resultat = None
+                    except Exception as error:
+                        if not hasattr(error, "status_code"):
+                            raise
+                        st.error(
+                            "Gemini n'a pas pu traiter l'offre "
+                            f"(HTTP {error.status_code}) : {error}"
+                        )
+                        resultat = None
+
+        with col_hybride:
+            st.subheader("Modèle hybride")
+            if not api_key:
+                st.info("La prédiction hybride nécessite la clé GEMINI_API_KEY.")
+            elif resultat is None:
+                st.info(
+                    "Prédiction hybride indisponible : l'extraction Gemini "
+                    "n'a pas abouti. La prédiction texte reste affichée."
+                )
+            else:
+                try:
+                    modele_structure = charger_modele_structure()
+                except FileNotFoundError:
+                    st.info(
+                        "Le modèle hybride n'est pas encore entraîné. "
+                        "Générez model_structured_experiment.pkl avec le "
+                        "pipeline d'entraînement."
+                    )
+                else:
+                    features_structurees = preparer_features_structurees(
+                        resultat
+                    )
+                    prediction_structure = int(
+                        modele_structure.predict(features_structurees)[0]
+                    )
+                    st.caption(
+                        "Prédiction du classifieur à partir des champs "
+                        "extraits par Gemini."
+                    )
+                    if prediction_structure == 1:
+                        st.error("Offre prédite frauduleuse")
+                    else:
+                        st.success("Offre prédite légitime")
