@@ -3,3 +3,4 @@ venv/
 
 .vscode/
 data/data.csv
+data/gemini_features_cache.jsonl
