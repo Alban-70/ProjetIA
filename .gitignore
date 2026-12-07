@@ -1,5 +1,7 @@
 .env
 venv/
+__pycache__/
 
 .vscode/
 data/data.csv
+data/gemini_features_cache.jsonl
