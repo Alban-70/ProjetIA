@@ -4,13 +4,24 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
-from sklearn.compose import ColumnTransformer
-from sklearn.impute import SimpleImputer
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.metrics import (
+    accuracy_score,
+    average_precision_score,
+    f1_score,
+    precision_score,
+    recall_score,
+)
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+from hybrid_pipeline import (
+    entrainer_modele_hybride,
+    predire_avec_seuil,
+    preparer_features_hybrides,
+    RAPPEL_MINIMAL_CIBLE,
+)
 
 
 DATA_PATH = Path("data/data.csv")
@@ -58,6 +69,7 @@ if not CACHE_PATH.exists():
     )
 
 df = pd.read_csv(DATA_PATH).drop_duplicates(subset=TEXT_COLUMNS).copy()
+df["texte"] = df[TEXT_COLUMNS].fillna("").agg("\n".join, axis=1)
 cache = {}
 with CACHE_PATH.open(encoding="utf-8") as cache_file:
     for line in cache_file:
@@ -83,30 +95,7 @@ features = pd.DataFrame(
     [cache[empreinte] for empreinte in df["sha256"]],
     index=df.index,
 )
-features["suspicious_phrase_count"] = features["suspicious_phrases"].map(len)
-features = features.drop(columns=["suspicious_phrases"])
-
-colonnes_numeriques = [
-    "salary_announced",
-    "salary_min",
-    "salary_max",
-    "company_description",
-    "requirements_specific",
-    "payment_requested",
-    "personal_info_requested",
-    "suspicious_tone",
-    "suspicious_phrase_count",
-]
-colonnes_booleennes = [
-    "salary_announced",
-    "company_description",
-    "requirements_specific",
-    "payment_requested",
-    "personal_info_requested",
-    "suspicious_tone",
-]
-for colonne in colonnes_booleennes:
-    features[colonne] = features[colonne].astype(int)
+features = preparer_features_hybrides(df["texte"], features)
 
 X_train, X_test, y_train, y_test = train_test_split(
     features,
@@ -116,43 +105,64 @@ X_train, X_test, y_train, y_test = train_test_split(
     random_state=RANDOM_STATE,
 )
 
-pretraitement = ColumnTransformer([
-    (
-        "numerique",
-        Pipeline([
-            ("imputer", SimpleImputer(strategy="median")),
-            ("scaler", StandardScaler()),
-        ]),
-        colonnes_numeriques,
-    ),
-    (
-        "categoriel",
-        OneHotEncoder(handle_unknown="ignore"),
-        ["requirements_level"],
-    ),
-])
+(
+    modele,
+    score_cv,
+    poids_retenus,
+    seuil_retenu,
+    precision_validation,
+    rappel_validation,
+) = entrainer_modele_hybride(X_train, y_train)
+predictions = predire_avec_seuil(modele, X_test)
+scores = modele.decision_function(X_test)
 
-modele = Pipeline([
-    ("pretraitement", pretraitement),
-    ("classifier", LogisticRegression(
-        class_weight="balanced",
-        max_iter=1000,
-        random_state=RANDOM_STATE,
-    )),
+modele_texte = Pipeline([
+    (
+        "tfidf",
+        TfidfVectorizer(
+            stop_words="english",
+            ngram_range=(1, 2),
+            max_features=10000,
+        ),
+    ),
+    (
+        "classifier",
+        LogisticRegression(
+            class_weight="balanced",
+            max_iter=1000,
+            random_state=RANDOM_STATE,
+        ),
+    ),
 ])
-modele.fit(X_train, y_train)
-predictions = modele.predict(X_test)
+texte_test = df.loc[X_test.index, "texte"]
+modele_texte.fit(df.loc[X_train.index, "texte"], y_train)
+predictions_texte = modele_texte.predict(texte_test)
+scores_texte = modele_texte.decision_function(texte_test)
 
 joblib.dump(modele, MODEL_PATH)
 print(f"Modèle enregistré : {MODEL_PATH}")
 print(f"Offres extraites et appariées : {len(df)}")
 print("Répartition des classes :", df["fraudulent"].value_counts().to_dict())
-print("Rapport de classification sur le test provisoire :")
-print(classification_report(
-    y_test,
-    predictions,
-    target_names=["Offre légitime", "Offre frauduleuse"],
-    zero_division=0,
-))
-print("Matrice de confusion :")
-print(confusion_matrix(y_test, predictions, labels=[0, 1]))
+print(f"Meilleur F1 en validation croisée (entraînement) : {score_cv:.4f}")
+print(f"Poids texte/Gemini retenus : {poids_retenus}")
+print(
+    f"Seuil retenu pour un rappel OOF >= {RAPPEL_MINIMAL_CIBLE:.0%} : "
+    f"{seuil_retenu:.4f}"
+)
+print(
+    f"Précision/rappel OOF au seuil retenu : "
+    f"{precision_validation:.4f}/{rappel_validation:.4f}"
+)
+for nom, prediction, score in [
+    ("Modèle texte seul", predictions_texte, scores_texte),
+    ("Modèle hybride (texte + Gemini)", predictions, scores),
+]:
+    print(f"\n{nom}")
+    print(f"Accuracy : {accuracy_score(y_test, prediction):.4f}")
+    print(
+        f"Précision fraude : "
+        f"{precision_score(y_test, prediction, zero_division=0):.4f}"
+    )
+    print(f"Rappel fraude : {recall_score(y_test, prediction, zero_division=0):.4f}")
+    print(f"F1 fraude : {f1_score(y_test, prediction, zero_division=0):.4f}")
+    print(f"Average precision : {average_precision_score(y_test, score):.4f}")

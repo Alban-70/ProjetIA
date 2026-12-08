@@ -32,12 +32,17 @@
 
 - Montrer le test tenu à l'écart de l'entraînement et la comparaison régression logistique/SVM.
 - Expliquer les métriques fraude et les faux positifs/faux négatifs.
-- Ne pas présenter les résultats hybrides provisoires comme définitifs : le modèle testé a été entraîné sur 2 149 extractions, avec seulement 18 fraudes dans son jeu de test. Le cache est depuis monté à 2 224 extractions, mais le modèle n'a pas été réentraîné sur ces nouvelles lignes.
+- Le modèle hybride combine TF-IDF, les champs structurés Gemini et des signaux explicites du texte.
+- Le seuil hybride a été choisi sur des prédictions hors-fold de l'entraînement pour viser un rappel d'au moins 85 %.
+- Sur le test commun de 800 offres, le rappel hybride atteint 86,11 % (31 fraudes sur 36), contre 69,44 % pour le modèle texte seul.
+- Ce réglage signale 83 offres : 31 fraudes et 52 fausses alertes ; il manque 5 fraudes. La cible précédente de 90 % signalait 122 offres et produisait 89 fausses alertes, mais manquait seulement 3 fraudes.
+- Présenter ce compromis comme expérimental : la précision hybride est de 37,35 % et le test ne contient que 36 fraudes.
 
 ## 14–15 min — Limites et conclusion
 
 - Rappeler le déséquilibre des classes, les erreurs, les limites d'extraction et les indisponibilités temporaires de l'API.
-- Conclure : le modèle texte classe directement ; le modèle hybride dépend d'abord de la qualité des caractéristiques extraites.
+- Préciser que le prompt Gemini a été clarifié, mais que les réponses déjà présentes dans le cache proviennent de l'ancien prompt.
+- Conclure : le modèle hybride utilise simultanément les indices textuels et les caractéristiques normalisées ; sa fiabilité doit être confirmée sur des exemples annotés.
 
 ## Questions à préparer
 

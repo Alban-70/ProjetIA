@@ -61,9 +61,9 @@ Un SVM linéaire a également été évalué comme comparatif. Le modèle utilis
 
 ### Sorties structurées Gemini et classifieur hybride
 
-Gemini renvoie un JSON validé par un schéma Pydantic strict : présence et fourchette de salaire, qualité de la description d'entreprise, précision des exigences, demandes de paiement ou d'informations personnelles, ton suspect et phrases suspectes.
+Gemini renvoie un JSON validé par un schéma Pydantic strict : présence et fourchette de salaire, qualité de la description d'entreprise, précision des exigences, demandes de paiement ou d'informations personnelles, ton suspect et phrases suspectes. Le prompt est en anglais, comme les offres, définit les cas ambigus (par exemple rémunération vague, CV ou coordonnées ordinaires) et inclut deux exemples synthétiques. Les phrases suspectes doivent être des citations exactes.
 
-Le classifieur hybride reçoit ces variables structurées — pas le texte brut — et prédit la classe. Les variables booléennes et numériques sont prétraitées ; le niveau des exigences est encodé en catégories. La liste des phrases suspectes est résumée par son nombre pour le classifieur.
+Le classifieur hybride combine le texte complet (TF-IDF, unigrammes et bigrammes), les variables structurées extraites par Gemini et des signaux textuels explicites (nombre de mots, liens, adresses e-mail et points d'exclamation). Cette combinaison permet au modèle d'utiliser à la fois le vocabulaire de l'offre et les indices normalisés extraits. Les données numériques sont imputées et standardisées ; le niveau des exigences est encodé en catégorie.
 
 ## Entraînement et expériences
 
@@ -82,15 +82,20 @@ Après dédoublonnage sur les cinq champs texte, le jeu contient 16 066 offres, 
 
 La régression logistique manque moins de fraudes sur ce test (26 contre 36 pour le SVM), tandis que le SVM produit moins de fausses alertes (40 contre 88). Le choix dépend donc du compromis souhaité.
 
-L'expérience Gemini est **incomplète** : le cache contient actuellement 2 224 extractions sur les 4 000 prévues. Le modèle hybride provisoire a été entraîné sur les 2 149 extractions disponibles au dernier entraînement, puis évalué sur 430 offres, dont seulement 18 frauduleuses : accuracy 87 %, précision fraude 15 %, rappel fraude 44 %, F1 fraude 22 %. Cet échantillon positif est trop petit pour conclure ; ces scores ne constituent pas une comparaison finale avec le modèle texte.
+Le cache contient 4 000 extractions. Le tableau compare le modèle texte seul au modèle combiné sur le même test stratifié de 800 offres (36 frauduleuses). La validation croisée, exécutée uniquement sur la partie entraînement, a choisi un poids de 0,05 pour les caractéristiques numériques et catégorielles Gemini, contre 1 pour le TF-IDF. Le seuil hybride maximise la précision sur des prédictions hors-fold de l'entraînement sous une contrainte de rappel d'au moins 85 %. Le seuil retenu est -0,7538 sur le score de décision (ce n'est pas une probabilité).
 
-La qualité des extractions Gemini n'a pas encore été mesurée sur un jeu de référence annoté manuellement.
+| Modèle sur le test commun | Accuracy | Précision fraude | Rappel fraude | F1 fraude | Average precision |
+|---|---:|---:|---:|---:|---:|
+| Texte seul (seuil par défaut) | 96,63 % | 60,98 % | 69,44 % | 64,94 % | 0,732 |
+| Texte + Gemini (rappel cible 85 %) | 92,87 % | 37,35 % | 86,11 % | 52,10 % | 0,719 |
+
+Sur ce test, le seuil à haut rappel signale 83 offres, dont 31 sont réellement frauduleuses et 52 sont des fausses alertes ; il manque 5 fraudes. Par rapport à la cible précédente de 90 %, cela réduit les alertes de 122 à 83 et les fausses alertes de 89 à 52, au prix de deux fraudes supplémentaires manquées. Le modèle texte au seuil par défaut signale 41 offres, dont 25 frauduleuses, et en manque 11. L'average precision est légèrement plus faible pour le modèle combiné, et le test ne contient que 36 fraudes : ces résultats ne suffisent pas à établir une fiabilité générale.
+
+Le prompt amélioré s'applique aux nouveaux appels Gemini. Les 4 000 réponses du cache ont été obtenues avec le prompt antérieur : les nouvelles consignes ne corrigent pas rétroactivement ces annotations. Une ré-extraction ou une annotation manuelle serait nécessaire pour mesurer leur effet sur les données historiques.
 
 ## Limites
 
 - Les classes sont fortement déséquilibrées ; l'accuracy seule est peu informative. Précision, rappel, F1 et matrice de confusion doivent être interprétés ensemble.
-- Les performances du modèle hybride sont provisoires tant que les 4 000 extractions et la comparaison sur le même test ne sont pas terminées.
 - Une sortie Gemini conforme au schéma peut contenir une extraction incorrecte. Une évaluation manuelle reste nécessaire.
-- Gemini peut être lent ou retourner une erreur temporaire de surcharge (429/503). L'application réessaie un nombre limité de fois ; si le service reste indisponible, la prédiction texte reste affichée mais le résultat hybride n'est pas disponible.
+- Gemini peut être lent ou retourner une erreur temporaire de surcharge (429/503). L'application fait un seul appel par analyse : si le service est indisponible, elle affiche l'erreur et conserve la prédiction texte, mais le résultat hybride n'est pas disponible.
 - La probabilité affichée par la régression logistique n'a pas été calibrée ; elle ne doit pas être interprétée comme une confiance certifiée.
-- Les offres sont en anglais tandis que les consignes d'extraction sont rédigées en français ; l'effet de cette différence linguistique reste à évaluer.
