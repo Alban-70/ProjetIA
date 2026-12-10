@@ -33,10 +33,16 @@
 - Montrer le test tenu à l'écart de l'entraînement et la comparaison régression logistique/SVM.
 - Expliquer les métriques fraude et les faux positifs/faux négatifs.
 - Le modèle hybride combine TF-IDF, les champs structurés Gemini et des signaux explicites du texte.
-- Le seuil hybride a été choisi sur des prédictions hors-fold de l'entraînement pour viser un rappel d'au moins 85 %.
-- Sur le test commun de 800 offres, le rappel hybride atteint 86,11 % (31 fraudes sur 36), contre 69,44 % pour le modèle texte seul.
-- Ce réglage signale 83 offres : 31 fraudes et 52 fausses alertes ; il manque 5 fraudes. La cible précédente de 90 % signalait 122 offres et produisait 89 fausses alertes, mais manquait seulement 3 fraudes.
-- Présenter ce compromis comme expérimental : la précision hybride est de 37,35 % et le test ne contient que 36 fraudes.
+- Le seuil hybride est sélectionné sur les données d'entraînement par validation croisée, sous contrainte de rappel minimal.
+
+| Rappel visé | Alertes / test | Fraudes détectées | Fausses alertes | Fraudes manquées | Précision |
+|---:|---:|---:|---:|---:|---:|
+| Texte seul | 41 | 25 | 16 | 11 | 60,98 % |
+| 60 % | 28 | 22 | 6 | 14 | 78,57 % |
+| 85 % (actuel) | 83 | 31 | 52 | 5 | 37,35 % |
+| 90 % | 122 | 33 | 89 | 3 | 27,05 % |
+
+- Les résultats viennent d'un test de 800 offres contenant seulement 36 fraudes ; les présenter comme expérimentaux.
 
 ## 14–15 min — Limites et conclusion
 

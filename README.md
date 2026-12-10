@@ -82,14 +82,16 @@ Après dédoublonnage sur les cinq champs texte, le jeu contient 16 066 offres, 
 
 La régression logistique manque moins de fraudes sur ce test (26 contre 36 pour le SVM), tandis que le SVM produit moins de fausses alertes (40 contre 88). Le choix dépend donc du compromis souhaité.
 
-Le cache contient 4 000 extractions. Le tableau compare le modèle texte seul au modèle combiné sur le même test stratifié de 800 offres (36 frauduleuses). La validation croisée, exécutée uniquement sur la partie entraînement, a choisi un poids de 0,05 pour les caractéristiques numériques et catégorielles Gemini, contre 1 pour le TF-IDF. Le seuil hybride maximise la précision sur des prédictions hors-fold de l'entraînement sous une contrainte de rappel d'au moins 85 %. Le seuil retenu est -0,7538 sur le score de décision (ce n'est pas une probabilité).
+Le cache contient 4 000 extractions. Les réglages de seuil ci-dessous sont comparés sur le même test stratifié de 800 offres (36 frauduleuses). La validation croisée, exécutée uniquement sur la partie entraînement, choisit d'abord un poids de 0,05 pour les caractéristiques numériques et catégorielles Gemini, contre 1 pour le TF-IDF. Le seuil maximise ensuite la précision sur les prédictions hors-fold sous une contrainte de rappel minimal. Le score de décision n'est pas une probabilité.
 
-| Modèle sur le test commun | Accuracy | Précision fraude | Rappel fraude | F1 fraude | Average precision |
-|---|---:|---:|---:|---:|---:|
-| Texte seul (seuil par défaut) | 96,63 % | 60,98 % | 69,44 % | 64,94 % | 0,732 |
-| Texte + Gemini (rappel cible 85 %) | 92,87 % | 37,35 % | 86,11 % | 52,10 % | 0,719 |
+| Modèle / rappel visé | Seuil | Alertes | Fraudes détectées | Fausses alertes | Fraudes manquées | Précision | Rappel | F1 fraude | Accuracy |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Texte seul (seuil par défaut) | — | 41 | 25 | 16 | 11 | 60,98 % | 69,44 % | 64,94 % | 96,63 % |
+| Hybride (60 %) | 0,3704 | 28 | 22 | 6 | 14 | 78,57 % | 61,11 % | 68,75 % | 97,50 % |
+| Hybride (85 %, réglage actuel) | -0,7538 | 83 | 31 | 52 | 5 | 37,35 % | 86,11 % | 52,10 % | 92,87 % |
+| Hybride (90 %) | -1,0551 | 122 | 33 | 89 | 3 | 27,05 % | 91,67 % | 41,77 % | 88,50 % |
 
-Sur ce test, le seuil à haut rappel signale 83 offres, dont 31 sont réellement frauduleuses et 52 sont des fausses alertes ; il manque 5 fraudes. Par rapport à la cible précédente de 90 %, cela réduit les alertes de 122 à 83 et les fausses alertes de 89 à 52, au prix de deux fraudes supplémentaires manquées. Le modèle texte au seuil par défaut signale 41 offres, dont 25 frauduleuses, et en manque 11. L'average precision est légèrement plus faible pour le modèle combiné, et le test ne contient que 36 fraudes : ces résultats ne suffisent pas à établir une fiabilité générale.
+Le réglage actuel vise un rappel minimal de 85 % : il détecte 31 fraudes, au prix de 52 fausses alertes sur ce test. Les seuils de 60 % et 90 % illustrent le compromis : quand on relève le rappel, le nombre d'alertes augmente aussi. L'average precision du modèle hybride est de 0,719, légèrement inférieure à celle du modèle texte seul (0,732). Avec seulement 36 fraudes dans le test, ces mesures restent incertaines.
 
 Le prompt amélioré s'applique aux nouveaux appels Gemini. Les 4 000 réponses du cache ont été obtenues avec le prompt antérieur : les nouvelles consignes ne corrigent pas rétroactivement ces annotations. Une ré-extraction ou une annotation manuelle serait nécessaire pour mesurer leur effet sur les données historiques.
 
