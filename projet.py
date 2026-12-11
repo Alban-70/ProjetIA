@@ -19,7 +19,6 @@ from sklearn.model_selection import train_test_split
 from sklearn.base import clone
 from sklearn.pipeline import Pipeline
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
 from sklearn.svm import LinearSVC
 from sklearn.metrics import (
     accuracy_score,
@@ -288,20 +287,6 @@ model = Pipeline([
         max_features=10000
     )),
 
-    ("classifier", LogisticRegression(
-        class_weight="balanced",
-        max_iter=1000,
-        random_state=RANDOM_STATE
-    ))
-])
-
-model_svm = Pipeline([
-    ("tfidf", TfidfVectorizer(
-        stop_words="english",
-        ngram_range=(1, 2),
-        max_features=10000
-    )),
-
     ("classifier", LinearSVC(
         class_weight="balanced",
         max_iter=5000,
@@ -310,13 +295,11 @@ model_svm = Pipeline([
 ])
 
 model.fit(X_train, y_train)
-model_svm.fit(X_train, y_train)
 joblib.dump(model, MODEL_PATH)
 print("Modèle entraîné sur le jeu d'entraînement et sauvegardé dans", MODEL_PATH)
 
 
 y_pred = model.predict(X_test)
-y_pred_svm = model_svm.predict(X_test)
 
 
 def afficher_resultats(nom, y_true, predictions, scores):
@@ -332,17 +315,10 @@ def afficher_resultats(nom, y_true, predictions, scores):
 
 
 afficher_resultats(
-    "Régression logistique (référence)",
+    "SVM linéaire",
     y_test,
     y_pred,
     model.decision_function(X_test),
-)
-
-afficher_resultats(
-    "SVM linéaire",
-    y_test,
-    y_pred_svm,
-    model_svm.decision_function(X_test),
 )
 
 
@@ -465,12 +441,8 @@ def afficher_analyse_erreurs(nom_modele, predictions, nombre_exemples=3):
 
 
 afficher_analyse_erreurs(
-    "Régression logistique",
-    y_pred,
-)
-afficher_analyse_erreurs(
     "SVM linéaire",
-    y_pred_svm,
+    y_pred,
 )
 
 

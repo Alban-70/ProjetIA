@@ -3,11 +3,11 @@ import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import precision_recall_curve
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.svm import LinearSVC
 
 
 NUMERIC_FEATURES = [
@@ -96,9 +96,9 @@ def construire_modele_hybride() -> Pipeline:
         ("pretraitement", pretraitement),
         (
             "classifier",
-            LogisticRegression(
+            LinearSVC(
                 class_weight="balanced",
-                max_iter=1000,
+                max_iter=20000,
                 random_state=42,
             ),
         ),

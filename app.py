@@ -131,9 +131,8 @@ def afficher_resultat_texte(model, texte_modele):
         else:
             st.success("Aucun signal de fraude détecté")
 
-        if hasattr(model, "predict_proba"):
-                    probability = model.predict_proba([texte_modele])[0][1]
-                    st.metric("Score estimé de fraude", f"{probability:.1%}")
+        score = model.decision_function([texte_modele])[0]
+        st.metric("Score de décision (non probabiliste)", f"{score:.3f}")
         st.caption("Classe directement le contenu textuel de l'offre.")
 
 
@@ -179,18 +178,16 @@ def afficher_resultat_hybride(api_key, resultat, texte_modele):
             pd.DataFrame([resultat.model_dump()]),
         )
         prediction = int(predire_avec_seuil(model, features)[0])
-        classifier = model.named_steps["classifier"]
-        fraud_index = list(classifier.classes_).index(1)
-        fraud_score = model.predict_proba(features)[0][fraud_index]
+        score = model.decision_function(features)[0]
         if prediction == 1:
             st.warning("À vérifier — signaux de fraude détectés")
         else:
             st.success("Aucun signal de fraude détecté")
-        st.metric("Score estimé de fraude", f"{fraud_score:.1%}")
+        st.metric("Score de décision (non probabiliste)", f"{score:.3f}")
         st.caption(
             "Combine texte et extraction Gemini. Seuil choisi pour un rappel "
             f"minimal de {RAPPEL_MINIMAL_CIBLE:.0%} en validation. "
-            "Le pourcentage est indicatif et non calibré."
+            "Le score de décision n'est pas une probabilité."
         )
 
 
@@ -271,5 +268,5 @@ if submitted:
 
         st.caption(
             "Une alerte signale un cas à examiner, pas une fraude confirmée. "
-            "Le score de probabilité du modèle texte n’est pas calibré."
+            "Les scores affichés sont des scores de décision, pas des probabilités."
         )

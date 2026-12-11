@@ -5,7 +5,6 @@ from pathlib import Path
 import joblib
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
@@ -15,6 +14,7 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
+from sklearn.svm import LinearSVC
 
 from hybrid_pipeline import (
     entrainer_modele_hybride,
@@ -127,9 +127,9 @@ modele_texte = Pipeline([
     ),
     (
         "classifier",
-        LogisticRegression(
+        LinearSVC(
             class_weight="balanced",
-            max_iter=1000,
+            max_iter=5000,
             random_state=RANDOM_STATE,
         ),
     ),

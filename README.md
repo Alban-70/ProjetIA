@@ -55,9 +55,7 @@ Le modèle texte est chargé depuis `model.pkl`. Le modèle hybride est chargé 
 
 ### Classification directe du texte
 
-Les champs titre, profil de l'entreprise, description, exigences et avantages sont concaténés. Un pipeline TF-IDF transforme le texte en unigrammes et bigrammes (jusqu'à 10 000 caractéristiques), puis une régression logistique à classes pondérées prédit `fraudulent`.
-
-Un SVM linéaire a également été évalué comme comparatif. Le modèle utilisé par l'application comme référence est la régression logistique.
+Les champs titre, profil de l'entreprise, description, exigences et avantages sont concaténés. Un pipeline TF-IDF transforme le texte en unigrammes et bigrammes (jusqu'à 10 000 caractéristiques), puis un SVM linéaire à classes pondérées prédit `fraudulent`.
 
 ### Sorties structurées Gemini et classifieur hybride
 
@@ -67,7 +65,7 @@ Le classifieur hybride combine le texte complet (TF-IDF, unigrammes et bigrammes
 
 ## Entraînement et expériences
 
-Le script `projet.py` entraîne le modèle texte et compare régression logistique et SVM sur un test stratifié, reproductible (graine 42). Il lance aussi l'expérience hybride sur un échantillon stratifié de 4 000 offres ; cette étape appelle Gemini et peut prendre du temps ou être temporairement interrompue par une erreur de service.
+Le script `projet.py` entraîne et évalue le SVM linéaire sur un test stratifié, reproductible (graine 42). Il lance aussi l'expérience hybride sur un échantillon stratifié de 4 000 offres ; cette étape appelle Gemini et peut prendre du temps ou être temporairement interrompue par une erreur de service.
 
 Les réponses Gemini sont conservées dans `data/gemini_features_cache.jsonl` afin de reprendre les extractions sans rappeler le modèle pour les offres déjà traitées. Après constitution du cache, `train_hybrid.py` entraîne et enregistre le classifieur hybride à partir des offres appariées.
 
@@ -77,21 +75,16 @@ Après dédoublonnage sur les cinq champs texte, le jeu contient 16 066 offres, 
 
 | Modèle texte | Accuracy | Précision fraude | Rappel fraude | F1 fraude | Average precision |
 |---|---:|---:|---:|---:|---:|
-| Régression logistique | 96,45 % | 57,28 % | 81,94 % | 67,43 % | 0,800 |
 | SVM linéaire | 97,64 % | 72,97 % | 75,00 % | 73,97 % | 0,818 |
 
-La régression logistique manque moins de fraudes sur ce test (26 contre 36 pour le SVM), tandis que le SVM produit moins de fausses alertes (40 contre 88). Le choix dépend donc du compromis souhaité.
-
-Le cache contient 4 000 extractions. Les réglages de seuil ci-dessous sont comparés sur le même test stratifié de 800 offres (36 frauduleuses). La validation croisée, exécutée uniquement sur la partie entraînement, choisit d'abord un poids de 0,05 pour les caractéristiques numériques et catégorielles Gemini, contre 1 pour le TF-IDF. Le seuil maximise ensuite la précision sur les prédictions hors-fold sous une contrainte de rappel minimal. Le score de décision n'est pas une probabilité.
+Le cache contient 4 000 extractions. Les résultats ci-dessous sont calculés sur le même test stratifié de 800 offres (36 frauduleuses). La validation croisée, exécutée uniquement sur la partie entraînement, choisit un poids de 0,05 pour les caractéristiques numériques et catégorielles Gemini, contre 1 pour le TF-IDF. Pour le modèle hybride, le seuil maximise ensuite la précision sur les prédictions hors-fold sous une contrainte de rappel minimal de 85 %. Le score de décision n'est pas une probabilité.
 
 | Modèle / rappel visé | Seuil | Alertes | Fraudes détectées | Fausses alertes | Fraudes manquées | Précision | Rappel | F1 fraude | Accuracy |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Texte seul (seuil par défaut) | — | 41 | 25 | 16 | 11 | 60,98 % | 69,44 % | 64,94 % | 96,63 % |
-| Hybride (60 %) | 0,3704 | 28 | 22 | 6 | 14 | 78,57 % | 61,11 % | 68,75 % | 97,50 % |
-| Hybride (85 %, réglage actuel) | -0,7538 | 83 | 31 | 52 | 5 | 37,35 % | 86,11 % | 52,10 % | 92,87 % |
-| Hybride (90 %) | -1,0551 | 122 | 33 | 89 | 3 | 27,05 % | 91,67 % | 41,77 % | 88,50 % |
+| Texte seul (seuil par défaut) | — | 28 | 21 | 7 | 15 | 75,00 % | 58,33 % | 65,62 % | 97,25 % |
+| Hybride (rappel visé ≥ 85 %) | -0,5898 | 82 | 30 | 52 | 6 | 36,59 % | 83,33 % | 50,85 % | 92,75 % |
 
-Le réglage actuel vise un rappel minimal de 85 % : il détecte 31 fraudes, au prix de 52 fausses alertes sur ce test. Les seuils de 60 % et 90 % illustrent le compromis : quand on relève le rappel, le nombre d'alertes augmente aussi. L'average precision du modèle hybride est de 0,719, légèrement inférieure à celle du modèle texte seul (0,732). Avec seulement 36 fraudes dans le test, ces mesures restent incertaines.
+Sur le test de 800 offres, le modèle hybride détecte 30 fraudes et produit 52 fausses alertes ; son rappel observé (83,33 %) est légèrement inférieur à la cible définie sur les prédictions hors-fold d'entraînement. L'average precision est de 0,7448 pour le modèle hybride et de 0,7441 pour le modèle texte seul. Avec seulement 36 fraudes dans le test, ces mesures restent incertaines.
 
 Le prompt amélioré s'applique aux nouveaux appels Gemini. Les 4 000 réponses du cache ont été obtenues avec le prompt antérieur : les nouvelles consignes ne corrigent pas rétroactivement ces annotations. Une ré-extraction ou une annotation manuelle serait nécessaire pour mesurer leur effet sur les données historiques.
 
@@ -100,4 +93,4 @@ Le prompt amélioré s'applique aux nouveaux appels Gemini. Les 4 000 réponses 
 - Les classes sont fortement déséquilibrées ; l'accuracy seule est peu informative. Précision, rappel, F1 et matrice de confusion doivent être interprétés ensemble.
 - Une sortie Gemini conforme au schéma peut contenir une extraction incorrecte. Une évaluation manuelle reste nécessaire.
 - Gemini peut être lent ou retourner une erreur temporaire de surcharge (429/503). L'application fait un seul appel par analyse : si le service est indisponible, elle affiche l'erreur et conserve la prédiction texte, mais le résultat hybride n'est pas disponible.
-- La probabilité affichée par la régression logistique n'a pas été calibrée ; elle ne doit pas être interprétée comme une confiance certifiée.
+- Les scores de décision du SVM ne sont pas des probabilités et ne doivent pas être interprétés comme une confiance certifiée.
